@@ -1,0 +1,478 @@
+// Supermarket Management System - Prisma Schema
+// Database: PostgreSQL
+// ORM: Prisma 6.x
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  CASHIER
+  INVENTORY_MANAGER
+}
+
+enum ProductUnit {
+  PIECE
+  KILOGRAM
+  GRAM
+  LITER
+  MILLILITER
+  METER
+  BOX
+  PACK
+  BOTTLE
+  CAN
+  BAG
+  DOZEN
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  MOBILE_PAYMENT
+  CREDIT
+  SPLIT
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum SaleStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum NotificationType {
+  LOW_STOCK
+  EXPIRED_PRODUCT
+  NEW_SALE
+  SYSTEM_ALERT
+  PAYMENT_RECEIVED
+  ORDER_PLACED
+}
+
+enum NotificationStatus {
+  UNREAD
+  READ
+  DISMISSED
+}
+
+enum InventoryAction {
+  IN
+  OUT
+  ADJUSTMENT
+  RETURN
+  EXPIRED
+  DAMAGED
+}
+
+enum SupplierStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+// ==========================================
+// MODELS
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  firstName     String
+  lastName      String
+  phone         String?
+  avatar        String?
+  role          Role      @default(CASHIER)
+  isActive      Boolean   @default(true)
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  sales         Sale[]
+  processedPayments Payment[] @relation("PaymentProcessor")
+  notifications Notification[]
+  activityLogs  ActivityLog[]
+
+  @@index([email])
+  @@index([role])
+  @@index([isActive])
+}
+
+model Product {
+  id            String        @id @default(cuid())
+  name          String
+  description   String?
+  sku           String        @unique
+  barcode       String?       @unique
+  images        String[]
+  categoryId    String
+  brandId       String?
+  unit          ProductUnit   @default(PIECE)
+  purchasePrice Decimal       @db.Decimal(10, 2)
+  salePrice     Decimal       @db.Decimal(10, 2)
+  taxRate       Decimal       @default(0) @db.Decimal(5, 2)
+  discount      Decimal       @default(0) @db.Decimal(5, 2)
+  stockQuantity Int           @default(0)
+  minStockLevel Int           @default(10)
+  maxStockLevel Int?
+  weight        Decimal?      @db.Decimal(8, 2)
+  dimensions    String?
+  expirationDate DateTime?
+  isFeatured    Boolean       @default(false)
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  category      Category      @relation(fields: [categoryId], references: [id])
+  brand         Brand?        @relation(fields: [brandId], references: [id])
+  inventoryLogs InventoryLog[]
+  saleItems     SaleItem[]
+  purchaseItems PurchaseItem[]
+
+  @@index([sku])
+  @@index([barcode])
+  @@index([categoryId])
+  @@index([isActive])
+  @@index([expirationDate])
+  @@index([stockQuantity])
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  icon        String?
+  color       String?
+  parentId    String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  parent      Category?   @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[]  @relation("CategoryHierarchy")
+  products    Product[]
+
+  @@index([parentId])
+}
+
+model Brand {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  logo        String?
+  website     String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  products    Product[]
+
+  @@index([name])
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  firstName     String
+  lastName      String
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  state         String?
+  zipCode       String?
+  country       String?
+  loyaltyPoints Int      @default(0)
+  totalPurchases Decimal @default(0) @db.Decimal(10, 2)
+  totalSpent    Decimal  @default(0) @db.Decimal(10, 2)
+  creditLimit   Decimal? @db.Decimal(10, 2)
+  currentDebt   Decimal  @default(0) @db.Decimal(10, 2)
+  status        CustomerStatus @default(ACTIVE)
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  sales         Sale[]
+  payments      Payment[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([status])
+}
+
+model Supplier {
+  id          String        @id @default(cuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  zipCode     String?
+  country     String?
+  taxId       String?
+  website     String?
+  status      SupplierStatus @default(ACTIVE)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  purchases   Purchase[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([status])
+}
+
+model Sale {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  customerId      String?
+  cashierId       String
+  subtotal        Decimal       @db.Decimal(10, 2)
+  taxAmount       Decimal       @db.Decimal(10, 2)
+  discountAmount  Decimal       @default(0) @db.Decimal(10, 2)
+  totalAmount     Decimal       @db.Decimal(10, 2)
+  paidAmount      Decimal       @db.Decimal(10, 2)
+  changeAmount    Decimal       @default(0) @db.Decimal(10, 2)
+  status          SaleStatus    @default(COMPLETED)
+  paymentMethod   PaymentMethod @default(CASH)
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  // Relations
+  customer        Customer?     @relation(fields: [customerId], references: [id])
+  cashier         User          @relation(fields: [cashierId], references: [id])
+  items           SaleItem[]
+  payments        Payment[]
+
+  @@index([invoiceNumber])
+  @@index([customerId])
+  @@index([cashierId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SaleItem {
+  id          String  @id @default(cuid())
+  saleId      String
+  productId   String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+  discount    Decimal @default(0) @db.Decimal(10, 2)
+  taxAmount   Decimal @default(0) @db.Decimal(10, 2)
+  totalPrice  Decimal @db.Decimal(10, 2)
+
+  // Relations
+  sale        Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product     Product @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Purchase {
+  id              String   @id @default(cuid())
+  purchaseNumber  String   @unique
+  supplierId      String
+  subtotal        Decimal  @db.Decimal(10, 2)
+  taxAmount       Decimal  @db.Decimal(10, 2)
+  discountAmount  Decimal  @default(0) @db.Decimal(10, 2)
+  totalAmount     Decimal  @db.Decimal(10, 2)
+  paidAmount      Decimal  @default(0) @db.Decimal(10, 2)
+  paymentStatus   PaymentStatus @default(PENDING)
+  notes           String?
+  receivedBy      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  // Relations
+  supplier        Supplier @relation(fields: [supplierId], references: [id])
+  items           PurchaseItem[]
+  payments        Payment[]
+
+  @@index([purchaseNumber])
+  @@index([supplierId])
+  @@index([paymentStatus])
+  @@index([createdAt])
+}
+
+model PurchaseItem {
+  id          String  @id @default(cuid())
+  purchaseId  String
+  productId   String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+  taxAmount   Decimal @default(0) @db.Decimal(10, 2)
+  totalPrice  Decimal @db.Decimal(10, 2)
+  expirationDate DateTime?
+
+  // Relations
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [productId], references: [id])
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  saleId          String?
+  purchaseId      String?
+  customerId      String?
+  amount          Decimal       @db.Decimal(10, 2)
+  method          PaymentMethod
+  reference       String?
+  status          PaymentStatus @default(COMPLETED)
+  processedBy     String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  sale            Sale?         @relation(fields: [saleId], references: [id])
+  purchase        Purchase?     @relation(fields: [purchaseId], references: [id])
+  customer        Customer?     @relation(fields: [customerId], references: [id])
+  processedByUser User?         @relation("PaymentProcessor", fields: [processedBy], references: [id])
+
+  @@index([saleId])
+  @@index([purchaseId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model InventoryLog {
+  id          String           @id @default(cuid())
+  productId   String
+  action      InventoryAction
+  quantity    Int
+  previousStock Int
+  newStock    Int
+  reason      String?
+  reference   String?
+  performedBy String?
+  createdAt   DateTime         @default(now())
+
+  // Relations
+  product     Product          @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model Notification {
+  id          String             @id @default(cuid())
+  userId      String?
+  type        NotificationType
+  title       String
+  message     String
+  data        Json?
+  status      NotificationStatus @default(UNREAD)
+  link        String?
+  createdAt   DateTime           @default(now())
+  readAt      DateTime?
+
+  // Relations
+  user        User?              @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  category    String?
+  isPublic    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([key])
+  @@index([category])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([sessionToken])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
